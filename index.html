@@ -6,6 +6,8 @@
   <title>有趣的除法 - 香港小學數學</title>
   <!-- 引入 html2canvas 程式庫以支援報告圖片下載 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- 引入校內作答紀錄共用外掛 -->
+  <script src="https://mathteacher1618.github.io/quiz-sdk/tracker.js"></script>
   <style>
     /* 全局樣式與 iPad 觸控優化 */
     * {
@@ -15,8 +17,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft JhengHei", sans-serif;
       -webkit-tap-highlight-color: transparent; /* 移除 iOS/iPad 點擊藍色陰影 */
     }
-<script src="https://mathteacher1618.github.io/my_fixes/ipad_fix.js"></script>
-</body>
+
     body {
       background-color: #f0f4f8;
       color: #333;
@@ -562,6 +563,9 @@
             <div id="wrong-list-container"></div>
           </div>
 
+          <!-- 校內模式 (?mode=school) 成績提交區塊（不會被截圖包含進去） -->
+          <div id="quiz-submit-box" data-html2canvas-ignore="true"></div>
+
           <!-- 按鈕選單（不會被截圖包含進去） -->
           <div data-html2canvas-ignore="true" style="margin-top: 20px;">
             <button class="btn btn-purple" onclick="downloadReportImage()"><span id="lbl-btn-download">💾 下載報告圖片</span></button>
@@ -724,6 +728,15 @@
     let startTimeObj = null;
     let modalActionCallback = null;
 
+    // 初始化校內作答紀錄外掛（僅在網址帶有 ?mode=school 時啟用介面與連線）
+    if (window.QuizTracker) {
+      QuizTracker.init({
+        containerId: 'quiz-submit-box',
+        quizId: 'interesting_division',
+        quizTitle: '有趣的除法'
+      });
+    }
+
     // 按鍵監聽：支援 Enter 鍵提交或跳到下一題，過濾非法字符
     function handleKeyPress(e) {
       if (e.key === 'Enter') {
@@ -857,6 +870,11 @@
       records = [];
       startTimeObj = new Date();
 
+      // 通知 QuizTracker 開始新測驗
+      if (window.QuizTracker) {
+        QuizTracker.start();
+      }
+
       document.getElementById('page-home').classList.add('hidden');
       document.getElementById('page-report').classList.add('hidden');
       document.getElementById('page-quiz').classList.remove('hidden');
@@ -988,6 +1006,11 @@
         }
         records[currentQIndex].solved = true;
 
+        // 記錄此題作答結果（答對）
+        if (window.QuizTracker) {
+          QuizTracker.record(currentQIndex + 1, getQuestionTitleText(q), valStr, true);
+        }
+
         const randomPraise = t.praise[Math.floor(Math.random() * t.praise.length)];
         feedback.className = "feedback-box feedback-success";
         feedback.innerHTML = `<strong>${randomPraise}</strong>`;
@@ -1036,6 +1059,12 @@
           input.focus();
 
         } else {
+          // 連續答錯 3 次進入詳解，記錄此題為未答對
+          if (window.QuizTracker) {
+            const firstAns = records[currentQIndex].userFirstWrong || valStr;
+            QuizTracker.record(currentQIndex + 1, getQuestionTitleText(q), firstAns, false);
+          }
+
           feedback.className = "feedback-box feedback-danger";
           let stepHtml = "";
           let svgDiagram = "";
